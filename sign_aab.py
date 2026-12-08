@@ -42,7 +42,6 @@ def ensure_aab_folder(root_dir: Path) -> Path:
 
 
 def scan_repo_for_aab(root_dir: Path, aab_dir: Path) -> list[Path]:
-    # Poora repo scan karein (hidden/git/output folders ko chhodkar)
     skip_dirs = {".git", ".github", "signed_output", "__pycache__"}
     found: list[Path] = []
 
@@ -51,7 +50,6 @@ def scan_repo_for_aab(root_dir: Path, aab_dir: Path) -> list[Path]:
         for fname in sorted(files):
             if fname.lower().endswith(".aab"):
                 fpath = Path(current_root) / fname
-                # Agar .aab root ya kisi aur folder mein mili to aab/ mein le aayein
                 if fpath.parent != aab_dir:
                     target = aab_dir / fname
                     shutil.move(str(fpath), str(target))
@@ -60,6 +58,48 @@ def scan_repo_for_aab(root_dir: Path, aab_dir: Path) -> list[Path]:
                     found.append(fpath)
 
     return sorted(found)
+
+
+def is_valid_jks(keystore_path: Path, storepass: str) -> bool:
+    if not keystore_path.exists() or keystore_path.stat().st_size == 0:
+        return False
+    check = subprocess.run(
+        ["keytool", "-list", "-keystore", str(keystore_path), "-storepass", storepass],
+        capture_output=True,
+        text=True,
+    )
+    return check.returncode == 0
+
+
+def create_fresh_keystore(keystore_path: Path, key_alias: str) -> dict:
+    if keystore_path.exists():
+        keystore_path.unlink()
+
+    keystore_password = os.environ.get("KEYSTORE_PASSWORD") or generate_password(20)
+    key_password = os.environ.get("KEY_PASSWORD") or generate_password(20)
+    dname = "CN=Bharadwaj BPC, OU=Mobile Dev, O=Bharadwaj BPC, L=Lakhisarai, S=Bihar, C=IN"
+
+    run_cmd([
+        "keytool",
+        "-genkeypair",
+        "-v",
+        "-keystore", str(keystore_path),
+        "-storetype", "JKS",
+        "-keyalg", "RSA",
+        "-keysize", "2048",
+        "-validity", "10000",
+        "-alias", key_alias,
+        "-storepass", keystore_password,
+        "-keypass", key_password,
+        "-dname", dname,
+    ])
+
+    return {
+        "keystore_password": keystore_password,
+        "key_password": key_password,
+        "key_alias": key_alias,
+        "keystore_sha256": sha256_file(keystore_path),
+    }
 
 
 def try_download_existing_keystore(repo: str, release_tag: str, token: str | None, keystore_path: Path) -> bool:
@@ -84,21 +124,23 @@ def try_download_existing_keystore(repo: str, release_tag: str, token: str | Non
                     headers={"Authorization": f"Bearer {token}", "User-Agent": "aab-signer-script"},
                 )
                 with urllib.request.urlopen(dl_req, timeout=60) as dl_resp:
-                    keystore_path.write_bytes(dl_resp.read())
-                return True
+                    data_bytes = dl_resp.read()
+                if data_bytes:
+                    keystore_path.write_bytes(data_bytes)
+                    return True
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
         return False
     return False
 
 
 def load_or_create_keystore(
-    output_dir: Path,
     keystore_path: Path,
     creds_file: Path,
     repo: str,
     release_tag: str,
     token: str | None,
 ) -> dict:
+    key_alias = os.environ.get("KEY_ALIAS") or "bharadwaj_bpc_key"
     existing_creds = {}
     if creds_file.exists():
         try:
@@ -106,45 +148,50 @@ def load_or_create_keystore(
         except json.JSONDecodeError:
             existing_creds = {}
 
-    # Env secrets se credentials priority mein lein (agar set hon)
-    keystore_password = os.environ.get("KEYSTORE_PASSWORD") or existing_creds.get("keystore_password")
-    key_password = os.environ.get("KEY_PASSWORD") or existing_creds.get("key_password")
-    key_alias = os.environ.get("KEY_ALIAS") or existing_creds.get("key_alias") or "bharadwaj_bpc_key"
+    if not keystore_path.exists():
+        try_download_existing_keystore(repo, release_tag, token, keystore_path)
 
-    if not keystore_password:
-        keystore_password = generate_password(20)
-    if not key_password:
-        key_password = generate_password(20)
+    storepass = os.environ.get("KEYSTORE_PASSWORD") or existing_creds.get("keystore_password")
+    keypass = os.environ.get("KEY_PASSWORD") or existing_creds.get("key_password")
 
-    has_keystore = keystore_path.exists()
-    if not has_keystore:
-        has_keystore = try_download_existing_keystore(repo, release_tag, token, keystore_path)
+    if storepass and keypass and is_valid_jks(keystore_path, storepass):
+        creds = {
+            "keystore_password": storepass,
+            "key_password": keypass,
+            "key_alias": existing_creds.get("key_alias") or key_alias,
+            "keystore_sha256": sha256_file(keystore_path),
+        }
+    else:
+        creds = create_fresh_keystore(keystore_path, key_alias)
 
-    if not has_keystore:
-        dname = "CN=Bharadwaj BPC, OU=Mobile Dev, O=Bharadwaj BPC, L=Lakhisarai, S=Bihar, C=IN"
-        run_cmd([
-            "keytool",
-            "-genkeypair",
-            "-v",
-            "-keystore", str(keystore_path),
-            "-storetype", "JKS",
-            "-keyalg", "RSA",
-            "-keysize", "2048",
-            "-validity", "10000",
-            "-alias", key_alias,
-            "-storepass", keystore_password,
-            "-keypass", key_password,
-            "-dname", dname,
-        ])
-
-    creds = {
-        "keystore_password": keystore_password,
-        "key_password": key_password,
-        "key_alias": key_alias,
-        "keystore_sha256": sha256_file(keystore_path),
-    }
     creds_file.write_text(json.dumps(creds, indent=2), encoding="utf-8")
     return creds
+
+
+def sign_single_aab(aab_path: Path, signed_path: Path, keystore_path: Path, creds: dict) -> None:
+    if signed_path.exists():
+        signed_path.unlink()
+    shutil.copy2(aab_path, signed_path)
+
+    run_cmd([
+        "jarsigner",
+        "-verbose",
+        "-sigalg", "SHA256withRSA",
+        "-digestalg", "SHA-256",
+        "-keystore", str(keystore_path),
+        "-storepass", creds["keystore_password"],
+        "-keypass", creds["key_password"],
+        str(signed_path),
+        creds["key_alias"],
+    ])
+
+    run_cmd([
+        "jarsigner",
+        "-verify",
+        "-verbose",
+        "-certs",
+        str(signed_path),
+    ])
 
 
 def main() -> None:
@@ -161,8 +208,7 @@ def main() -> None:
     creds_file = output_dir / "keystore_creds.json"
     state_file = output_dir / "signed_state.json"
 
-    creds = load_or_create_keystore(output_dir, keystore_path, creds_file, repo, release_tag, token)
-
+    creds = load_or_create_keystore(keystore_path, creds_file, repo, release_tag, token)
     aab_files = scan_repo_for_aab(root_dir, aab_dir)
 
     previous_state = {}
@@ -182,37 +228,29 @@ def main() -> None:
         download_url = f"https://github.com/{repo}/releases/download/{release_tag}/{signed_name}"
 
         prev = previous_state.get(aab_path.name)
-        needs_signing = (not prev) or (prev.get("source_sha256") != file_hash) or (not signed_path.exists())
+        needs_signing = (
+            (not prev)
+            or (prev.get("source_sha256") != file_hash)
+            or (prev.get("keystore_sha256") != creds["keystore_sha256"])
+            or (not signed_path.exists())
+        )
 
         if needs_signing:
             any_updated = True
-            if signed_path.exists():
-                signed_path.unlink()
-            shutil.copy2(aab_path, signed_path)
-
-            run_cmd([
-                "jarsigner",
-                "-verbose",
-                "-sigalg", "SHA256withRSA",
-                "-digestalg", "SHA-256",
-                "-keystore", str(keystore_path),
-                "-storepass", creds["keystore_password"],
-                "-keypass", creds["key_password"],
-                str(signed_path),
-                creds["key_alias"],
-            ])
-
-            run_cmd([
-                "jarsigner",
-                "-verify",
-                "-verbose",
-                "-certs",
-                str(signed_path),
-            ])
+            try:
+                sign_single_aab(aab_path, signed_path, keystore_path, creds)
+            except RuntimeError as exc:
+                if "Keystore was tampered with, or password was incorrect" in str(exc):
+                    creds = create_fresh_keystore(keystore_path, creds["key_alias"])
+                    creds_file.write_text(json.dumps(creds, indent=2), encoding="utf-8")
+                    sign_single_aab(aab_path, signed_path, keystore_path, creds)
+                else:
+                    raise
 
         signed_entries.append({
             "source_name": aab_path.name,
             "source_sha256": file_hash,
+            "keystore_sha256": creds["keystore_sha256"],
             "signed_name": signed_name,
             "download_url": download_url,
         })
@@ -251,4 +289,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-            
+    
