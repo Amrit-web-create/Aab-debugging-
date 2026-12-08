@@ -103,7 +103,7 @@ def create_fresh_keystore(keystore_path: Path, key_alias: str) -> dict:
     }
 
 
-def try_download_existing_keystore(repo: str, release_tag: str, token: str | None, keystore_path: Path) -> bool:
+def try_download_existing_keystore_zip(repo: str, release_tag: str, token: str | None, keystore_path: Path) -> bool:
     if not token or "/" not in repo:
         return False
     url = f"https://api.github.com/repos/{repo}/releases/tags/{release_tag}"
@@ -119,23 +119,45 @@ def try_download_existing_keystore(repo: str, release_tag: str, token: str | Non
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         for asset in data.get("assets", []):
-            if asset.get("name") == "release.jks" and asset.get("browser_download_url"):
-                dl_req = urllib.request.Request(
-                    asset["browser_download_url"],
-                    headers={"Authorization": f"Bearer {token}", "User-Agent": "aab-signer-script"},
-                )
+            name = asset.get("name")
+            dl_url = asset.get("browser_download_url")
+            if not dl_url:
+                continue
+            dl_req = urllib.request.Request(
+                dl_url,
+                headers={"Authorization": f"Bearer {token}", "User-Agent": "aab-signer-script"},
+            )
+            if name == "release-keystore.zip":
+                temp_zip = keystore_path.parent / "temp-keystore.zip"
+                with urllib.request.urlopen(dl_req, timeout=60) as dl_resp:
+                    temp_zip.write_bytes(dl_resp.read())
+                with zipfile.ZipFile(temp_zip, "r") as zf:
+                    if "release.jks" in zf.namelist():
+                        keystore_path.write_bytes(zf.read("release.jks"))
+                temp_zip.unlink(missing_ok=True)
+                if keystore_path.exists() and keystore_path.stat().st_size > 0:
+                    return True
+            elif name == "release.jks":
                 with urllib.request.urlopen(dl_req, timeout=60) as dl_resp:
                     data_bytes = dl_resp.read()
                 if data_bytes:
                     keystore_path.write_bytes(data_bytes)
                     return True
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, zipfile.BadZipFile):
         return False
     return False
 
 
+def create_file_zip(source_file: Path, zip_path: Path) -> None:
+    if zip_path.exists():
+        zip_path.unlink()
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.write(source_file, arcname=source_file.name)
+
+
 def load_or_create_keystore(
     keystore_path: Path,
+    keystore_zip_path: Path,
     creds_file: Path,
     repo: str,
     release_tag: str,
@@ -150,7 +172,7 @@ def load_or_create_keystore(
             existing_creds = {}
 
     if not keystore_path.exists():
-        try_download_existing_keystore(repo, release_tag, token, keystore_path)
+        try_download_existing_keystore_zip(repo, release_tag, token, keystore_path)
 
     storepass = os.environ.get("KEYSTORE_PASSWORD") or existing_creds.get("keystore_password")
     keypass = os.environ.get("KEY_PASSWORD") or existing_creds.get("key_password")
@@ -165,6 +187,7 @@ def load_or_create_keystore(
     else:
         creds = create_fresh_keystore(keystore_path, key_alias)
 
+    create_file_zip(keystore_path, keystore_zip_path)
     creds_file.write_text(json.dumps(creds, indent=2), encoding="utf-8")
     return creds
 
@@ -195,13 +218,6 @@ def sign_single_aab(aab_path: Path, signed_path: Path, keystore_path: Path, cred
     ])
 
 
-def create_aab_zip(signed_aab_path: Path, zip_path: Path) -> None:
-    if zip_path.exists():
-        zip_path.unlink()
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.write(signed_aab_path, arcname=signed_aab_path.name)
-
-
 def main() -> None:
     root_dir = Path.cwd()
     aab_dir = ensure_aab_folder(root_dir)
@@ -213,10 +229,12 @@ def main() -> None:
     token = os.environ.get("GITHUB_TOKEN")
 
     keystore_path = output_dir / "release.jks"
+    keystore_zip_path = output_dir / "release-keystore.zip"
+    keystore_zip_url = f"https://github.com/{repo}/releases/download/{release_tag}/release-keystore.zip"
     creds_file = output_dir / "keystore_creds.json"
     state_file = output_dir / "signed_state.json"
 
-    creds = load_or_create_keystore(keystore_path, creds_file, repo, release_tag, token)
+    creds = load_or_create_keystore(keystore_path, keystore_zip_path, creds_file, repo, release_tag, token)
     aab_files = scan_repo_for_aab(root_dir, aab_dir)
 
     previous_state = {}
@@ -253,11 +271,12 @@ def main() -> None:
             except RuntimeError as exc:
                 if "Keystore was tampered with, or password was incorrect" in str(exc):
                     creds = create_fresh_keystore(keystore_path, creds["key_alias"])
+                    create_file_zip(keystore_path, keystore_zip_path)
                     creds_file.write_text(json.dumps(creds, indent=2), encoding="utf-8")
                     sign_single_aab(aab_path, signed_path, keystore_path, creds)
                 else:
                     raise
-            create_aab_zip(signed_path, zip_path)
+            create_file_zip(signed_path, zip_path)
 
         signed_entries.append({
             "source_name": aab_path.name,
@@ -279,10 +298,10 @@ def main() -> None:
     else:
         aab_links_md = "* Abhi `aab/` folder mein koi `.aab` file nahi mili. File upload karke commit karein."
 
-    readme_content = f"""# Signed AAB ZIP & Keystore Details
+    readme_content = f"""# Signed AAB ZIP & Keystore ZIP Details
 
 ## PhonePe Appstore Keystore Popup Details
-* **Keystore File:** `release.jks` (GitHub Release `{release_tag}` assets se download karein)
+* **Keystore ZIP Download:** [release-keystore.zip]({keystore_zip_url}) *(Extract karne par `release.jks` milega)*
 * **Keystore Password:** `{creds["keystore_password"]}`
 * **Keystore Alias:** `{creds["key_alias"]}`
 * **Key Password:** `{creds["key_password"]}`
