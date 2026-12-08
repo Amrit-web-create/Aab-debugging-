@@ -2,9 +2,9 @@
 
 ## PhonePe Appstore Keystore Popup Details
 * **Keystore File:** `release.jks` (GitHub Release `signed-aab-latest` assets se download karein)
-* **Keystore Password:** `IuptRAA0IxSCiYrnwNQQ`
+* **Keystore Password:** `jJBwSpD2M5pPMMJD5VKG`
 * **Keystore Alias:** `bharadwaj_bpc_key`
-* **Key Password:** `kdksNm42LX5YgjLLvJDn`
+* **Key Password:** `9rOJu5byIdlDEkvDy1EH`
 
 ## Signed AAB Download Links (PhonePe Upload Ke Liye)
 * Abhi `aab/` folder mein koi `.aab` file nahi mili. File upload karke commit karein.
