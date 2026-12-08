@@ -8,8 +8,8 @@
 * **Key Password:** `1MLj6FTzRjWUK8K3KJQm`
 
 ## Updated & Signed AAB ZIP Download Links
-* **SanatanWallpaper-release.aab** (`versionCode: 3`, `versionName: 1.0.3`) -> [SanatanWallpaper-release-v3-signed-aab.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/SanatanWallpaper-release-v3-signed-aab.zip) *(Extract karne par `SanatanWallpaper-release-v3-signed.aab` milega)*
+* Abhi `aab/` folder mein koi `.aab` file nahi mili. File upload karke commit karein.
 
 ## Auto-Scan & Version Status
 * **Scanned Folder:** `aab/` (har push/commit ya manual run par scan hota hai)
-* **Updated & Signed This Run:** `Yes`
+* **Updated & Signed This Run:** `No (Already up-to-date)`
