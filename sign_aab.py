@@ -7,6 +7,7 @@ import string
 import subprocess
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 
@@ -194,6 +195,13 @@ def sign_single_aab(aab_path: Path, signed_path: Path, keystore_path: Path, cred
     ])
 
 
+def create_aab_zip(signed_aab_path: Path, zip_path: Path) -> None:
+    if zip_path.exists():
+        zip_path.unlink()
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.write(signed_aab_path, arcname=signed_aab_path.name)
+
+
 def main() -> None:
     root_dir = Path.cwd()
     aab_dir = ensure_aab_folder(root_dir)
@@ -225,7 +233,9 @@ def main() -> None:
         file_hash = sha256_file(aab_path)
         signed_name = f"{aab_path.stem}-signed.aab"
         signed_path = output_dir / signed_name
-        download_url = f"https://github.com/{repo}/releases/download/{release_tag}/{signed_name}"
+        zip_name = f"{aab_path.stem}-signed-aab.zip"
+        zip_path = output_dir / zip_name
+        zip_download_url = f"https://github.com/{repo}/releases/download/{release_tag}/{zip_name}"
 
         prev = previous_state.get(aab_path.name)
         needs_signing = (
@@ -233,6 +243,7 @@ def main() -> None:
             or (prev.get("source_sha256") != file_hash)
             or (prev.get("keystore_sha256") != creds["keystore_sha256"])
             or (not signed_path.exists())
+            or (not zip_path.exists())
         )
 
         if needs_signing:
@@ -246,13 +257,15 @@ def main() -> None:
                     sign_single_aab(aab_path, signed_path, keystore_path, creds)
                 else:
                     raise
+            create_aab_zip(signed_path, zip_path)
 
         signed_entries.append({
             "source_name": aab_path.name,
             "source_sha256": file_hash,
             "keystore_sha256": creds["keystore_sha256"],
             "signed_name": signed_name,
-            "download_url": download_url,
+            "zip_name": zip_name,
+            "zip_download_url": zip_download_url,
         })
 
     new_state = {entry["source_name"]: entry for entry in signed_entries}
@@ -260,13 +273,13 @@ def main() -> None:
 
     if signed_entries:
         aab_links_md = "\n".join(
-            f"* **{e['source_name']}** -> [{e['signed_name']}]({e['download_url']})"
+            f"* **{e['source_name']}** -> [{e['zip_name']}]({e['zip_download_url']}) *(Extract karne par `{e['signed_name']}` milega)*"
             for e in signed_entries
         )
     else:
         aab_links_md = "* Abhi `aab/` folder mein koi `.aab` file nahi mili. File upload karke commit karein."
 
-    readme_content = f"""# Signed AAB & Keystore Details
+    readme_content = f"""# Signed AAB ZIP & Keystore Details
 
 ## PhonePe Appstore Keystore Popup Details
 * **Keystore File:** `release.jks` (GitHub Release `{release_tag}` assets se download karein)
@@ -274,7 +287,7 @@ def main() -> None:
 * **Keystore Alias:** `{creds["key_alias"]}`
 * **Key Password:** `{creds["key_password"]}`
 
-## Signed AAB Download Links (PhonePe Upload Ke Liye)
+## Signed AAB ZIP Download Links (Download & Extract AAB)
 {aab_links_md}
 
 ## Auto-Scan Status
