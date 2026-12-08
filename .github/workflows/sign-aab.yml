@@ -1,15 +1,24 @@
-name: Auto Scan AAB and Sign
+name: Auto Scan AAB, Bump Version and Sign
 
 on:
   push:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Naya versionCode (jaise 2, 3) - khaali chhodein to automatic badhega"
+        required: false
+        default: ""
+      version_name:
+        description: "Naya versionName (jaise 1.0.2) - khaali chhodein to automatic banega"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
-  scan-and-sign:
+  scan-bump-and-sign:
     runs-on: ubuntu-latest
 
     steps:
@@ -34,21 +43,24 @@ jobs:
           mkdir -p aab
           touch aab/.gitkeep
 
-      - name: Scan repo and sign new/updated AAB into ZIP
+      - name: Bump AAB version and sign into ZIP
         env:
           RELEASE_TAG: signed-aab-latest
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          NEW_VERSION_NAME: ${{ github.event.inputs.version_name }}
         run: python sign_aab.py
 
-      - name: Publish or update GitHub Release with Signed AAB ZIP and Keystore ZIP
+      - name: Publish or update GitHub Release with Signed ZIP and Keystore
         uses: softprops/action-gh-release@v2
         with:
           tag_name: signed-aab-latest
           name: Signed AAB Release
-          body: Signed AAB ZIP files and release-keystore.zip (extract to get release.jks) for PhonePe Appstore.
+          body: Version-bumped signed AAB ZIP files and keystore files for PhonePe Appstore.
           make_latest: true
           files: |
             signed_output/*.zip
+            signed_output/release.jks
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -58,7 +70,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add aab/.gitkeep aab/*.aab signed_output/signed_state.json README.md 2>/dev/null || git add aab/.gitkeep README.md
           if ! git diff --staged --quiet; then
-            git commit -m "Auto-update signed AAB ZIP, keystore ZIP, and README.md"
+            git commit -m "Auto-update versioned AAB ZIP, keystore, and README.md"
             git push
           fi
           
