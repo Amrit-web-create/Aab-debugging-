@@ -1,14 +1,15 @@
-# Signed AAB ZIP & Keystore ZIP Details
+# Signed AAB ZIP & Keystore Download Details
 
 ## PhonePe Appstore Keystore Popup Details
-* **Keystore ZIP Download:** [release-keystore.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/release-keystore.zip) *(Extract karne par `release.jks` milega)*
+* **Keystore ZIP Link:** [release-keystore.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/release-keystore.zip) *(Extract karne par `release.jks` milega)*
+* **Keystore Direct Link:** [release.jks](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/release.jks)
 * **Keystore Password:** `0dUQhv9twbrA1NM5yltS`
 * **Keystore Alias:** `bharadwaj_bpc_key`
 * **Key Password:** `1MLj6FTzRjWUK8K3KJQm`
 
-## Signed AAB ZIP Download Links (Download & Extract AAB)
-* **SanatanWallpaper-release.aab** -> [SanatanWallpaper-release-signed-aab.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/SanatanWallpaper-release-signed-aab.zip) *(Extract karne par `SanatanWallpaper-release-signed.aab` milega)*
+## Updated & Signed AAB ZIP Download Links
+* **SanatanWallpaper-release.aab** (`versionCode: 2`, `versionName: 1.0.2`) -> [SanatanWallpaper-release-v2-signed-aab.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/SanatanWallpaper-release-v2-signed-aab.zip) *(Extract karne par `SanatanWallpaper-release-v2-signed.aab` milega)*
 
-## Auto-Scan Status
-* **Scanned Folder:** `aab/` (har push/commit par automatic scan hota hai)
-* **New / Updated AAB Signed This Run:** `Yes`
+## Auto-Scan & Version Status
+* **Scanned Folder:** `aab/` (har push/commit ya manual run par scan hota hai)
+* **Updated & Signed This Run:** `Yes`
