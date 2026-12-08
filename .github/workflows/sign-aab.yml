@@ -46,6 +46,7 @@ jobs:
           tag_name: signed-aab-latest
           name: Signed AAB Release
           body: Signed AAB files and release.jks keystore for PhonePe Appstore.
+          make_latest: true
           files: |
             signed_output/*.aab
             signed_output/release.jks
@@ -56,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add aab/.gitkeep aab/*.aab signed_output/keystore_creds.json signed_output/signed_state.json README.md 2>/dev/null || git add aab/.gitkeep README.md
+          git add aab/.gitkeep aab/*.aab signed_output/signed_state.json README.md 2>/dev/null || git add aab/.gitkeep README.md
           if ! git diff --staged --quiet; then
             git commit -m "Auto-update signed AAB and README.md"
             git push
