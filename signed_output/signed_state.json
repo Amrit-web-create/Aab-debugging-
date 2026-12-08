@@ -3,10 +3,10 @@
     "source_name": "SanatanWallpaper-release.aab",
     "source_sha256": "57d3a17b7cc35c7e6176eec0975fcf61c1c963149d493e4ba116c6cdc8011f1b",
     "keystore_sha256": "195770fa641364bcabc1acc0ff85513966b678c7d845316791c133d50c7b351a",
-    "version_code": 2,
-    "version_name": "1.0.2",
-    "signed_name": "SanatanWallpaper-release-v2-signed.aab",
-    "zip_name": "SanatanWallpaper-release-v2-signed-aab.zip",
-    "zip_download_url": "https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/SanatanWallpaper-release-v2-signed-aab.zip"
+    "version_code": 3,
+    "version_name": "1.0.3",
+    "signed_name": "SanatanWallpaper-release-v3-signed.aab",
+    "zip_name": "SanatanWallpaper-release-v3-signed-aab.zip",
+    "zip_download_url": "https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/SanatanWallpaper-release-v3-signed-aab.zip"
   }
 }
