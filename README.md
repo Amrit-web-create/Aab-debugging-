@@ -1,7 +1,7 @@
-# Signed AAB ZIP & Keystore Details
+# Signed AAB ZIP & Keystore ZIP Details
 
 ## PhonePe Appstore Keystore Popup Details
-* **Keystore File:** `release.jks` (GitHub Release `signed-aab-latest` assets se download karein)
+* **Keystore ZIP Download:** [release-keystore.zip](https://github.com/Amrit-web-create/Aab-debugging-/releases/download/signed-aab-latest/release-keystore.zip) *(Extract karne par `release.jks` milega)*
 * **Keystore Password:** `0dUQhv9twbrA1NM5yltS`
 * **Keystore Alias:** `bharadwaj_bpc_key`
 * **Key Password:** `1MLj6FTzRjWUK8K3KJQm`
